@@ -55,6 +55,7 @@ const C = {
   coin:     '#ffd700',
   coinGlow: 'rgba(255,215,0,0.6)',
   star:     'rgba(200,220,255,0.7)',
+  powerup:  'rgba(0,255,255,0.5)',
 };
 
 // Parallax speeds (multiplier of gameSpeed) — keeps layers light and cheap
@@ -69,6 +70,25 @@ const FLASH_INTENSITY = 0.45;
 // Reduced-motion check (evaluated once). Individual animators also guard.
 const prefersReducedMotion =
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------------------------------------------------------------------------
+// Power-up constants
+// ---------------------------------------------------------------------------
+const POWERUP_W       = 20;
+const POWERUP_H       = 20;
+const POWERUP_SPAWN   = 0.0015;      // per-frame spawn chance (rare)
+const MAGNET_DURATION = 10;          // seconds
+const SHIELD_DURATION = 10;          // seconds (absorbs one hit, then deactivates)
+const SPEED_DURATION  = 5;           // seconds
+const SPEED_BOOST_MULT= 1.5;
+const MAGNET_RADIUS   = 120;         // px attraction radius
+const MAGNET_SPEED    = 150;         // px/s pull strength
+
+const POWERUP_DEFS = [
+  { id: 'magnet',  color: '#ffd700', label: 'Coin Magnet',  duration: MAGNET_DURATION },
+  { id: 'shield',  color: '#00d4ff', label: 'Shield',       duration: SHIELD_DURATION },
+  { id: 'speed',   color: '#a855f7', label: 'Speed Boost',  duration: SPEED_DURATION },
+];
 
 // ---------------------------------------------------------------------------
 // 2. AUDIO ENGINE (Web Audio API — gracefully degraded)
@@ -148,6 +168,21 @@ const Audio$ = (() => {
         });
         break;
       }
+      case 'powerup': {
+        // positive ascending chime
+        [659, 880, 1047].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          const s = t + i * 0.06;
+          gain.gain.setValueAtTime(0.15, s);
+          gain.gain.exponentialRampToValueAtTime(0.001, s + 0.12);
+          osc.start(s); osc.stop(s + 0.14);
+        });
+        break;
+      }
     }
   }
 
@@ -181,6 +216,7 @@ const goBest        = document.getElementById('go-best');
 const goNewBest     = document.getElementById('go-new-best');
 const iconSoundOn   = document.getElementById('icon-sound-on');
 const iconSoundOff  = document.getElementById('icon-sound-off');
+const hudPowerups   = document.getElementById('hud-powerups');
 
 // ---------------------------------------------------------------------------
 // 5. GAME DATA
@@ -207,6 +243,16 @@ let lastTime     = 0;    // previous frame timestamp (ms)
 let frameCount   = 0;    // used for animations
 let shakeMag     = 0;    // screen-shake remaining magnitude
 let flashAlpha   = 0;    // white flash remaining alpha
+
+// ---------------------------------------------------------------------------
+// Power-up state
+// ---------------------------------------------------------------------------
+let powerUpItems   = [];   // collectible power-ups on screen
+let activePowerUps = {
+  magnet: { remaining: 0 },   // seconds left
+  shield: { charges: 0 },     // remaining charges (absorbs one collision each)
+  speed:  { remaining: 0 },   // seconds left
+};
 
 // Ground Y (set on resize)
 let groundY      = 0;
@@ -771,6 +817,23 @@ function spawnCoin(xPos) {
   });
 }
 
+function spawnPowerUp(xPos) {
+  const type = POWERUP_DEFS[Math.floor(Math.random() * POWERUP_DEFS.length)];
+  const minY = groundY - POWERUP_H - 20;
+  const maxY = groundY - POWERUP_H - 100;
+  const yPos = maxY + Math.random() * (minY - maxY);
+
+  powerUpItems.push({
+    x:         xPos,
+    y:         yPos,
+    w:         POWERUP_W,
+    h:         POWERUP_H,
+    type:      type.id,
+    collected: false,
+    collectAnim: 0,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 13. PARTICLES
 // ---------------------------------------------------------------------------
@@ -822,6 +885,68 @@ function spawnLandingDust(x, y, count = 6) {
   }
 }
 
+/** Activate a collected power-up effect */
+function activatePowerUp(type) {
+  if (type === 'magnet') {
+    activePowerUps.magnet.remaining = MAGNET_DURATION;
+    Audio$.play('powerup');
+    spawnParticleBurst(player.x + player.w / 2, player.y + player.h / 2, C.powerup, 12);
+    showNotification('Coin Magnet activated!', 'unlock');
+  } else if (type === 'shield') {
+    activePowerUps.shield.remaining = SHIELD_DURATION;
+    activePowerUps.shield.charges   = 1;
+    Audio$.play('powerup');
+    spawnParticleBurst(player.x + player.w / 2, player.y + player.h / 2, C.powerup, 12);
+    showNotification('Shield activated!', 'unlock');
+  } else if (type === 'speed') {
+    activePowerUps.speed.remaining = SPEED_DURATION;
+    Audio$.play('powerup');
+    spawnParticleBurst(player.x + player.w / 2, player.y + player.h / 2, C.powerup, 12);
+    showNotification('Speed Boost activated!', 'unlock');
+  }
+}
+
+/** Update power-up durations (runs every frame during gameplay) */
+function updatePowerUps(dt) {
+  if (activePowerUps.magnet.remaining > 0) {
+    activePowerUps.magnet.remaining -= dt;
+    if (activePowerUps.magnet.remaining < 0) activePowerUps.magnet.remaining = 0;
+  }
+  if (activePowerUps.shield.remaining > 0) {
+    activePowerUps.shield.remaining -= dt;
+    if (activePowerUps.shield.remaining < 0) activePowerUps.shield.remaining = 0;
+    if (activePowerUps.shield.remaining <= 0) activePowerUps.shield.charges = 0;
+  }
+  if (activePowerUps.speed.remaining > 0) {
+    activePowerUps.speed.remaining -= dt;
+    if (activePowerUps.speed.remaining < 0) activePowerUps.speed.remaining = 0;
+  }
+}
+
+/** Update power-up collectibles: move, collect, expire off-screen */
+function updatePowerUpItems(dt) {
+  for (let i = powerUpItems.length - 1; i >= 0; i--) {
+    const p = powerUpItems[i];
+    p.x -= gameSpeed * dt;
+
+    // Collection animation
+    if (p.collected) {
+      p.collectAnim += dt * 3;
+      if (p.collectAnim >= 1) { powerUpItems.splice(i, 1); }
+      continue;
+    }
+
+    // Collision with player → activate power-up
+    if (rectsOverlap(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+      p.collected = true;
+      activatePowerUp(p.type);
+    }
+
+    // Remove off-screen
+    if (p.x + p.w < 0) { powerUpItems.splice(i, 1); }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 14. AABB COLLISION DETECTION
 // ---------------------------------------------------------------------------
@@ -848,7 +973,14 @@ function updateScore(dt) {
 
   // Speed ramp: +SPEED_INCREMENT every 50 points
   const milestone = Math.floor(score / 50);
-  gameSpeed = Math.min(BASE_SPEED + milestone * SPEED_INCREMENT, MAX_SPEED);
+  let baseSpeed = Math.min(BASE_SPEED + milestone * SPEED_INCREMENT, MAX_SPEED);
+
+  // Apply temporary speed boost multiplier
+  if (activePowerUps.speed.remaining > 0) {
+    gameSpeed = Math.min(baseSpeed * SPEED_BOOST_MULT, MAX_SPEED);
+  } else {
+    gameSpeed = baseSpeed;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -863,6 +995,7 @@ function resetGame() {
   lastObsEnd   = 0;
   obstacles    = [];
   coinItems    = [];
+  powerUpItems = [];
   particles    = [];
   frameCount   = 0;
 
@@ -870,6 +1003,12 @@ function resetGame() {
   profile.stats.coinsCollectedThisRun = 0;
   profile.stats.timeSurvivedThisRun = 0;
   profile.stats.maxScoreThisRun = 0;
+
+  // Reset active power-ups (no carry-over between runs)
+  activePowerUps.magnet.remaining = 0;
+  activePowerUps.shield.remaining = 0;
+  activePowerUps.shield.charges   = 0;
+  activePowerUps.speed.remaining  = 0;
 
   initPlayer();
   scheduleNextObstacle();
@@ -883,6 +1022,21 @@ function updateHUD() {
   hudScore.textContent = score;
   hudCoins.textContent = profile.coinBalance;
   hudBest.textContent  = bestScore;
+}
+
+function updatePowerUpHUD() {
+  if (!hudPowerups) return;
+  let html = '';
+  if (activePowerUps.magnet.remaining > 0) {
+    html += `<div class="powerup-badge magnet"><div class="powerup-dot"></div><span>Magnet ${Math.ceil(activePowerUps.magnet.remaining)}s</span></div>`;
+  }
+  if (activePowerUps.shield.remaining > 0) {
+    html += `<div class="powerup-badge shield"><div class="powerup-dot"></div><span>Shield ${Math.ceil(activePowerUps.shield.remaining)}s</span></div>`;
+  }
+  if (activePowerUps.speed.remaining > 0) {
+    html += `<div class="powerup-badge speed"><div class="powerup-dot"></div><span>Speed ${Math.ceil(activePowerUps.speed.remaining)}s</span></div>`;
+  }
+  hudPowerups.innerHTML = html;
 }
 
 // ---------------------------------------------------------------------------
@@ -939,12 +1093,20 @@ function returnToMainMenu() {
   lastObsEnd   = 0;
   obstacles    = [];
   coinItems    = [];
+  powerUpItems = [];
   particles    = [];
   frameCount   = 0;
   // Reset per-run stats
   profile.stats.coinsCollectedThisRun = 0;
   profile.stats.timeSurvivedThisRun = 0;
   profile.stats.maxScoreThisRun = 0;
+
+  // Reset active power-ups (no carry-over between runs)
+  activePowerUps.magnet.remaining = 0;
+  activePowerUps.shield.remaining = 0;
+  activePowerUps.shield.charges   = 0;
+  activePowerUps.speed.remaining  = 0;
+
   initPlayer();
   scheduleNextObstacle();
   // Update HUD and profile display
@@ -1098,8 +1260,8 @@ function update(dt) {
   // Check time survival mission
   checkMissionProgress('time', profile.stats.timeSurvivedThisRun);
 
-  // Spawn obstacle
-  if (distancePx >= nextObsDist) {
+  // Spawn obstacle (suppressed during speed boost)
+  if (activePowerUps.speed.remaining <= 0 && distancePx >= nextObsDist) {
     spawnObstacle();
     scheduleNextObstacle();
     // 30% chance to also spawn a coin between this and next obstacle
@@ -1113,7 +1275,17 @@ function update(dt) {
     spawnCoin(canvas.width + 20);
   }
 
+  // Occasionally spawn a power-up (rare)
+  if (Math.random() < POWERUP_SPAWN) {
+    spawnPowerUp(canvas.width + 20);
+  }
+
+  // Update power-up durations and collectibles
+  updatePowerUps(dt);
+  updatePowerUpItems(dt);
+
   updateHUD();
+  updatePowerUpHUD();
 }
 
 function updatePlayer(dt) {
@@ -1148,12 +1320,29 @@ function updatePlayer(dt) {
 }
 
 function updateObstacles(dt) {
+  const speedBoostActive = activePowerUps.speed.remaining > 0;
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const obs = obstacles[i];
+
+    // During speed boost, safely clear obstacles without collision checks
+    if (speedBoostActive) {
+      obstacles.splice(i, 1);
+      continue;
+    }
+
     obs.x -= gameSpeed * dt;
 
     // Collision
     if (rectsOverlap(player.x, player.y, player.w, player.h, obs.x, obs.y, obs.w, obs.h)) {
+      // Shield absorbs one collision, then deactivates
+      if (activePowerUps.shield.remaining > 0 && activePowerUps.shield.charges > 0) {
+        activePowerUps.shield.charges--;
+        activePowerUps.shield.remaining = 0;
+        obstacles.splice(i, 1);
+        spawnParticleBurst(obs.x + obs.w / 2, obs.y + obs.h / 2, C.powerup, 15);
+        showNotification('Shield absorbed impact!', 'shield');
+        continue;
+      }
       triggerGameOver();
       return;
     }
@@ -1168,6 +1357,19 @@ function updateCoins(dt) {
     const c = coinItems[i];
     c.x -= gameSpeed * dt;
     c.spin += 3 * dt;
+
+    // Magnet attraction: pull nearby coins toward player
+    if (activePowerUps.magnet.remaining > 0) {
+      const dx = (player.x + player.w / 2) - (c.x + c.w / 2);
+      const dy = (player.y + player.h / 2) - (c.y + c.h / 2);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 0 && dist < MAGNET_RADIUS) {
+        const ax = (dx / dist) * MAGNET_SPEED * dt;
+        const ay = (dy / dist) * MAGNET_SPEED * dt;
+        c.x += ax;
+        c.y += ay;
+      }
+    }
 
     // Collection animation
     if (c.collected) {
@@ -1232,6 +1434,7 @@ function render() {
   drawParticles(cx);
   drawObstacles(cx);
   drawCoins(cx);
+  drawPowerUps(cx);
   drawPlayer(cx);
   drawPlayerTrail(cx);
 
@@ -1663,6 +1866,62 @@ function drawCoinShape(cx, x, y, r) {
   cx.lineTo(x - r * 0.3, y);
   cx.closePath();
   cx.fill();
+  cx.shadowBlur = 0;
+}
+
+// --- Power-ups ---
+function drawPowerUps(cx) {
+  for (const p of powerUpItems) {
+    if (p.collected) {
+      cx.save();
+      cx.globalAlpha = 1 - p.collectAnim;
+      cx.translate(p.x + p.w / 2, p.y - p.collectAnim * 30);
+      const popScale = 1 + Math.sin(p.collectAnim * Math.PI) * 0.4;
+      cx.scale(popScale, popScale);
+      drawPowerUpShape(cx, 0, 0, POWERUP_W / 2 * (1 + p.collectAnim * 0.5), p.type);
+      cx.restore();
+    } else {
+      cx.save();
+      cx.translate(p.x + p.w / 2, p.y + p.h / 2);
+      const stretchX = Math.abs(Math.cos(p.spin || 0));
+      cx.scale(stretchX < 0.1 ? 0.1 : stretchX, 1);
+      drawPowerUpShape(cx, 0, 0, POWERUP_W / 2, p.type);
+      cx.restore();
+    }
+  }
+}
+
+function drawPowerUpShape(cx, x, y, r, type) {
+  const def = POWERUP_DEFS.find(d => d.id === type) || POWERUP_DEFS[0];
+  const pulse = prefersReducedMotion ? 1 : (1 + Math.sin(frameCount * 0.15) * 0.3);
+  cx.shadowColor = def.color;
+  cx.shadowBlur  = 12 * pulse;
+
+  // Outer glow ring
+  cx.strokeStyle = def.color;
+  cx.lineWidth = 2;
+  cx.beginPath();
+  cx.arc(x, y, r, 0, Math.PI * 2);
+  cx.stroke();
+
+  // Core
+  const grd = cx.createRadialGradient(x, y, 0, x, y, r);
+  grd.addColorStop(0,   '#ffffff');
+  grd.addColorStop(0.5, def.color);
+  grd.addColorStop(1,   'rgba(0,0,0,0.6)');
+  cx.fillStyle = grd;
+  cx.beginPath();
+  cx.arc(x, y, r, 0, Math.PI * 2);
+  cx.fill();
+
+  // Type symbol
+  cx.fillStyle = '#ffffff';
+  const symbol = type === 'magnet' ? 'M' : (type === 'shield' ? 'S' : '⚡');
+  cx.font = Math.round(r * 1.1) + "px 'Orbitron', 'Share Tech Mono', monospace";
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillText(symbol, x, y + r * 0.1);
+
   cx.shadowBlur = 0;
 }
 
