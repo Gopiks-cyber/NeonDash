@@ -1,0 +1,17 @@
+﻿# Local validation helper
+_check_syntax.js
+
+# Dependencies and generated files
+node_modules/
+dist/
+coverage/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Logs and operating-system files
+*.log
+.DS_Store
+Thumbs.db

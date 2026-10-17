@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Neon Dash — A fast-paced 2D endless runner set in a glowing futuristic world. Jump, dodge, and collect coins to beat your best score." />
+  <title>Neon Dash — Endless Runner</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ===== Main Game Container ===== -->
+  <main id="game-container" role="main" aria-label="Neon Dash Game">
+
+    <!-- HUD (always visible during gameplay) -->
+    <header id="hud" aria-label="Game stats" aria-live="polite">
+      <div class="hud-left">
+        <span class="hud-label">SCORE</span>
+        <span id="hud-score" class="hud-value">0</span>
+      </div>
+      <div class="hud-center">
+        <span class="hud-label">COINS</span>
+        <span id="hud-coins" class="hud-value">0</span>
+      </div>
+      <div class="hud-right">
+        <span class="hud-label">BEST</span>
+        <span id="hud-best" class="hud-value">0</span>
+      </div>
+      <!-- Mute toggle -->
+      <button id="btn-mute" class="icon-btn" aria-label="Toggle sound" title="Toggle sound (M)">
+        <svg id="icon-sound-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        </svg>
+        <svg id="icon-sound-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <line x1="23" y1="9" x2="17" y2="15"/>
+          <line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+      </button>
+      <!-- Pause button -->
+      <button id="btn-pause" class="icon-btn" aria-label="Pause game" title="Pause (P or Escape)">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+          <rect x="6" y="4" width="4" height="16"/>
+          <rect x="14" y="4" width="4" height="16"/>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Canvas -->
+    <canvas id="game-canvas" aria-label="Game canvas"></canvas>
+
+<!-- ===== START SCREEN ===== -->
+    <section id="screen-start" class="overlay" role="dialog" aria-modal="true" aria-labelledby="start-title">
+      <div class="overlay-inner">
+        <div class="logo-wrap">
+          <h1 id="start-title" class="logo-title">NEON<span class="logo-accent">DASH</span></h1>
+          <p class="logo-sub">ENDLESS RUNNER</p>
+        </div>
+        <div class="instruction-grid">
+          <div class="instr-item">
+            <span class="instr-key">SPACE / ↑ / W</span>
+            <span class="instr-desc">Jump</span>
+          </div>
+          <div class="instr-item">
+            <span class="instr-key">TAP / CLICK</span>
+            <span class="instr-desc">Jump (mobile)</span>
+          </div>
+          <div class="instr-item">
+            <span class="instr-key">P / ESC</span>
+            <span class="instr-desc">Pause / Resume</span>
+          </div>
+          <div class="instr-item">
+            <span class="instr-key">M</span>
+            <span class="instr-desc">Mute sound</span>
+          </div>
+        </div>
+        <button id="btn-start" class="btn-primary" aria-label="Start game">START GAME</button>
+        <div class="start-nav">
+          <button id="btn-missions" class="btn-secondary" aria-label="View missions">MISSIONS</button>
+          <button id="btn-skins" class="btn-secondary" aria-label="View skins">SKINS</button>
+          <button id="btn-achievements" class="btn-secondary" aria-label="View achievements">ACHIEVEMENTS</button>
+        </div>
+        <p class="start-hint">Dodge obstacles & collect <span class="coin-highlight">◈ coins</span> to score!</p>
+      </div>
+    </section>
+
+    <!-- ===== MISSIONS SCREEN ===== -->
+    <section id="screen-missions" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="missions-title">
+      <div class="overlay-inner">
+        <h2 id="missions-title" class="overlay-title">MISSIONS</h2>
+        <div class="profile-stats">
+          <div class="stat-item">
+            <span class="stat-label">LIFETIME COINS</span>
+            <span id="stat-lifetime-coins" class="stat-value">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">BALANCE</span>
+            <span id="stat-coin-balance" class="stat-value coin-value">0</span>
+          </div>
+        </div>
+        <div id="mission-list" class="mission-list"></div>
+        <button id="btn-missions-back" class="btn-primary" aria-label="Back to main menu">BACK</button>
+      </div>
+    </section>
+
+    <!-- ===== SKINS SCREEN ===== -->
+    <section id="screen-skins" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="skins-title">
+      <div class="overlay-inner">
+        <h2 id="skins-title" class="overlay-title">SKINS</h2>
+        <div class="profile-stats">
+          <div class="stat-item">
+            <span class="stat-label">BALANCE</span>
+            <span id="stat-coin-balance-skins" class="stat-value coin-value">0</span>
+          </div>
+        </div>
+        <div id="skin-grid" class="skin-grid"></div>
+        <button id="btn-skins-back" class="btn-primary" aria-label="Back to main menu">BACK</button>
+      </div>
+    </section>
+
+    <!-- ===== ACHIEVEMENTS SCREEN ===== -->
+    <section id="screen-achievements" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title">
+      <div class="overlay-inner">
+        <h2 id="achievements-title" class="overlay-title">ACHIEVEMENTS</h2>
+        <div id="achievement-list" class="achievement-list"></div>
+        <button id="btn-achievements-back" class="btn-primary" aria-label="Back to main menu">BACK</button>
+      </div>
+    </section>
+
+    <!-- ===== PAUSE SCREEN ===== -->
+    <section id="screen-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="overlay-inner overlay-small">
+        <h2 id="pause-title" class="overlay-title">PAUSED</h2>
+        <button id="btn-resume" class="btn-primary" aria-label="Resume game">RESUME</button>
+        <button id="btn-pause-mainmenu" class="btn-secondary" aria-label="Return to main menu">MAIN MENU</button>
+      </div>
+    </section>
+
+    <!-- ===== GAME OVER SCREEN ===== -->
+    <section id="screen-gameover" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="go-title">
+      <div class="overlay-inner">
+        <h2 id="go-title" class="overlay-title overlay-title--danger">GAME OVER</h2>
+        <div class="go-stats">
+          <div class="go-stat">
+            <span class="go-stat-label">SCORE</span>
+            <span id="go-score" class="go-stat-value">0</span>
+          </div>
+          <div class="go-stat">
+            <span class="go-stat-label">COINS</span>
+            <span id="go-coins" class="go-stat-value">0</span>
+          </div>
+          <div class="go-stat">
+            <span class="go-stat-label">BEST</span>
+            <span id="go-best" class="go-stat-value go-stat-value--best">0</span>
+          </div>
+        </div>
+        <p id="go-new-best" class="new-best-badge hidden">🏆 NEW BEST!</p>
+        <button id="btn-restart" class="btn-primary" aria-label="Restart game">PLAY AGAIN</button>
+      </div>
+    </section>
+
+  </main><!-- /#game-container -->
+
+  <!-- Notification toast -->
+  <div id="notification-toast" class="notification-toast hidden" aria-live="polite"></div>
+
+  <script src="game.js"></script>
+</body>
+</html>
