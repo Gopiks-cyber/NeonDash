@@ -652,6 +652,61 @@ body {
   .mission-list, .skin-grid, .achievement-list { max-height: 35vh; }
 }
 
+/* Active power-up HUD badges */
+.hud-powerups {
+  display: flex;
+  gap: 8px;
+  margin-left: 12px;
+  flex-shrink: 0;
+}
+
+.powerup-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(8,11,26,0.85);
+  border: 1px solid rgba(0,212,255,0.3);
+  border-radius: 6px;
+  font-family: var(--font-game);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--clr-text);
+  white-space: nowrap;
+}
+
+.powerup-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.powerup-badge.magnet {
+  border-color: rgba(255,215,0,0.5);
+}
+.powerup-badge.magnet .powerup-dot {
+  background: var(--clr-neon-gold);
+  box-shadow: 0 0 8px var(--clr-neon-gold);
+}
+
+.powerup-badge.shield {
+  border-color: rgba(0,212,255,0.5);
+}
+.powerup-badge.shield .powerup-dot {
+  background: var(--clr-neon-blue);
+  box-shadow: 0 0 8px var(--clr-neon-blue);
+}
+
+.powerup-badge.speed {
+  border-color: rgba(168,85,247,0.5);
+}
+.powerup-badge.speed .powerup-dot {
+  background: var(--clr-neon-purp);
+  box-shadow: 0 0 8px var(--clr-neon-purp);
+}
+
 /* Game-over stats */
 .go-stats {
   display: flex;
@@ -703,6 +758,8 @@ body {
 @media (max-width: 480px) {
   #hud { padding: 0 8px; gap: 8px; }
   .hud-value { font-size: 0.9rem; }
+  .hud-powerups { gap: 6px; margin-left: 6px; }
+  .powerup-badge { font-size: 0.55rem; padding: 3px 8px; }
   .overlay-inner { padding: 28px 24px; gap: 18px; }
   .instruction-grid { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
   .btn-primary { font-size: 0.88rem; padding: 12px 32px; }
